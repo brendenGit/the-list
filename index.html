@@ -80,12 +80,8 @@
   .actions .live { border-color:#ff4d9d; background:#ff4d9d33; }
   dialog { max-height:92dvh; }
   dialog .top { margin-bottom:10px; }
+  .find { display:inline-block; margin-top:8px; font-size:.85rem; color:#c9a6ff; }
   .x { border:0; background:none; color:var(--soft); font:inherit; font-size:1.1rem; padding:4px 8px; cursor:pointer; }
-  .fields { display:grid; gap:8px; margin-top:10px; }
-  .fields a { font-size:.85rem; color:#c9a6ff; }
-  .fields p { margin:0; }
-  .pair { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
-  dialog #fNote { min-height:64px; }
 </style>
 </head>
 <body>
@@ -123,33 +119,13 @@
     <h2 id="addTitle">Add to The List</h2>
     <button id="close" type="button" class="x" aria-label="Close">✕</button>
   </div>
-  <div class="seg" role="group" aria-label="How to add">
-    <button type="button" data-mode="voice" aria-pressed="true">🎤 Say it</button>
-    <button type="button" data-mode="type" aria-pressed="false">⌨️ Type it in</button>
+  <p id="hint">Type or say anything: a name, a Google Maps link, what you thought. Claude works out the rest; press send there.</p>
+  <textarea id="said" placeholder="Went to Ruby’s last night, really good, great value…" aria-label="What to add"></textarea>
+  <a class="find" href="https://www.google.com/maps/search/?api=1&query=restaurants+in+San+Francisco" target="_blank" rel="noopener">Find it on Google Maps ↗</a>
+  <div class="actions">
+    <button id="mic" type="button">🎤 Speak</button>
+    <button id="send" type="button" class="send">Send to Claude</button>
   </div>
-  <div id="voicePane">
-    <p id="hint">Say where you went and what you thought. Claude opens with it filled in; press send there.</p>
-    <textarea id="said" placeholder="We went to Ruby’s. Very good, great value…" aria-label="What to add"></textarea>
-    <div class="actions">
-      <button id="mic" type="button">🎤 Speak</button>
-      <button id="send" type="button" class="send">Send to Claude</button>
-    </div>
-  </div>
-  <form id="typePane" class="fields" hidden>
-    <input id="fPlace" placeholder="Name or Google Maps link" aria-label="Name or Google Maps link" required>
-    <a id="fFind" href="https://www.google.com/maps/search/?api=1&query=restaurants+in+San+Francisco" target="_blank" rel="noopener">Find it on Google Maps ↗ (then Share → Copy link)</a>
-    <select id="fRating" aria-label="Rating"><option value="">Haven’t been yet</option><option>Very good</option><option>Good</option><option>Average</option><option>Bad</option></select>
-    <div class="pair">
-      <input id="fCuisine" list="fCuisines" placeholder="Cuisine" aria-label="Cuisine">
-      <select id="fPrice" aria-label="Price"><option value="">Price tag</option><option>Great value</option><option>A bit pricey</option><option>Overpriced</option></select>
-    </div>
-    <datalist id="fCuisines"></datalist>
-    <input id="fTags" placeholder="Other tags, comma separated" aria-label="Other tags">
-    <textarea id="fNote" placeholder="Note" aria-label="Note"></textarea>
-    <input id="fPass" type="password" placeholder="Your passcode" aria-label="Your passcode" hidden>
-    <div class="actions"><button id="fSave" class="send">Send to Claude</button></div>
-    <p id="fMsg" role="status"></p>
-  </form>
 </dialog>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
@@ -360,10 +336,10 @@ if (LIVE_CSV) fetch(LIVE_CSV)
   .then(t => { places = fromSheet(t); fillSelects(); render(); })
   .catch(err => console.warn("Using the saved copy:", err));
 
-// "Add a place": say it (handed to the owner's Claude) or type it in.
-// Paste the web app address from add-place.gs here to have the form save straight to the sheet.
-const ADD_URL = "";
+// "Add a place": typed or spoken free text, handed to the owner's Claude to work out.
 const PROMPT = `Update my restaurant list: the Google Sheet named "The List: places to eat", tab "Places". If the place is already there, update its row; otherwise add a row and look up its address, latitude, longitude, type and price per person. Columns: Visited is "Went" if we've been. Our rating is Very good, Good, Average or Bad (blank if we haven't been). Tags are comma separated, cuisine first; for price use Great value, A bit pricey or Overpriced. Note holds our comments. If we went and I gave no rating, ask me. Then tell me what you changed.
+
+The text below is free form, typed or dictated, and may include a Google Maps link. Work out which place it is, whether we went, the rating, tags and note from it. If you are not sure which place I mean, ask me.
 
 What I want to add: `;
 function toClaude(what) {
@@ -377,12 +353,6 @@ const stopMic = () => listening && listening.stop();
 $("add").addEventListener("click", () => $("adder").showModal());
 $("close").addEventListener("click", () => $("adder").close());
 $("adder").addEventListener("close", stopMic);
-document.querySelectorAll("[data-mode]").forEach(b => b.addEventListener("click", () => {
-  stopMic();
-  $("voicePane").hidden = b.dataset.mode !== "voice";
-  $("typePane").hidden = b.dataset.mode !== "type";
-  document.querySelectorAll("[data-mode]").forEach(o => o.setAttribute("aria-pressed", o === b));
-}));
 if (!Speech) { $("mic").hidden = true; $("hint").textContent = "Type it, or use your keyboard’s microphone. Claude opens with it filled in; press send there."; }
 $("mic").addEventListener("click", () => {
   if (listening) return stopMic();
@@ -399,32 +369,6 @@ $("send").addEventListener("click", () => {
   if (!said) { $("said").focus(); return; }
   stopMic();
   $("hint").textContent = toClaude(said);
-});
-
-$("fCuisines").innerHTML = CUISINES.map(c => `<option value="${c}">`).join("");
-$("fPlace").addEventListener("input", () => {
-  $("fFind").href = "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent($("fPlace").value.trim() || "restaurants in San Francisco");
-});
-if (ADD_URL) { $("fPass").hidden = false; $("fPass").value = localStorage.getItem("pass") || ""; $("fSave").textContent = "Save"; }
-$("typePane").addEventListener("submit", async e => {
-  e.preventDefault();
-  const v = id => $(id).value.trim();
-  const tags = [v("fCuisine"), v("fPrice"), ...v("fTags").split(",").map(t => t.trim())].filter(Boolean).join(", ");
-  const d = { place: v("fPlace"), rating: v("fRating"), tags, note: v("fNote") };
-  if (!d.place) { $("fPlace").focus(); return; }
-  if (!ADD_URL) {
-    $("fMsg").textContent = toClaude([`Place (name or Google Maps link): ${d.place}`, `Rating: ${d.rating || "we haven't been yet"}`, tags && `Tags: ${tags}`, d.note && `Note: ${d.note}`].filter(Boolean).join("\n"));
-    return;
-  }
-  $("fMsg").textContent = "Saving…"; $("fSave").disabled = true;
-  try {
-    const res = await (await fetch(ADD_URL, { method: "POST", body: JSON.stringify({ ...d, passcode: v("fPass") }) })).json();
-    if (res.error) throw new Error(res.error);
-    const pass = v("fPass");
-    localStorage.setItem("pass", pass); $("typePane").reset(); $("fPass").value = pass;
-    $("fMsg").textContent = res.message + " It shows here in about 5 minutes.";
-  } catch (err) { $("fMsg").textContent = "Not saved: " + err.message; }
-  $("fSave").disabled = false;
 });
 </script>
 </body>
