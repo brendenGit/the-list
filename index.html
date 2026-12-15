@@ -68,20 +68,6 @@
   .nophoto { margin-top:10px; padding:18px; text-align:center; color:var(--soft); font-size:.85rem; border-radius:14px; background:linear-gradient(135deg,#d92a781f,#7436d61f); }
   .credit { font-size:.72rem; color:var(--soft); text-align:center; }
   .credit a { color:inherit; }
-  #list { padding-bottom:calc(90px + env(safe-area-inset-bottom)); }
-  .fab { position:fixed; z-index:1000; right:max(14px, calc(50% - 346px)); bottom:calc(26px + env(safe-area-inset-bottom)); border:0; border-radius:99px; padding:13px 18px; font:inherit; font-weight:700; color:#fff; cursor:pointer; background:linear-gradient(135deg,#ff4d9d,#7436d6); box-shadow:0 8px 24px #d92a7866, inset 0 1px 0 #fff5; }
-  dialog { margin:auto auto 0; width:min(100%, 720px); max-width:100%; border:1px solid var(--line); border-radius:24px 24px 0 0; padding:18px 16px calc(18px + env(safe-area-inset-bottom)); background:var(--card); color:var(--ink); box-shadow:0 -10px 40px #000a; }
-  dialog::backdrop { background:#0009; }
-  dialog p { font-size:.88rem; color:var(--soft); margin:4px 0 10px; }
-  dialog textarea { width:100%; min-height:110px; font:inherit; font-size:16px; color:var(--ink); background:var(--bg); border:1px solid var(--line); border-radius:14px; padding:10px 12px; }
-  .actions { display:flex; gap:8px; margin-top:10px; }
-  .actions button { flex:1; font:inherit; border-radius:99px; border:1px solid var(--line); background:none; color:var(--ink); padding:11px 8px; cursor:pointer; }
-  .actions .send { border:0; font-weight:700; color:#fff; background:linear-gradient(135deg,#d92a78,#7436d6); }
-  .actions .live { border-color:#ff4d9d; background:#ff4d9d33; }
-  dialog { max-height:92dvh; }
-  dialog .top { margin-bottom:10px; }
-  .find { display:inline-block; margin-top:8px; font-size:.85rem; color:#c9a6ff; }
-  .x { border:0; background:none; color:var(--soft); font:inherit; font-size:1.1rem; padding:4px 8px; cursor:pointer; }
 </style>
 </head>
 <body>
@@ -113,20 +99,6 @@
   </main>
 </div>
 
-<button class="fab" id="add">＋ Add a place</button>
-<dialog id="adder" aria-labelledby="addTitle">
-  <div class="top">
-    <h2 id="addTitle">Add to The List</h2>
-    <button id="close" type="button" class="x" aria-label="Close">✕</button>
-  </div>
-  <p id="hint">Type or say anything: a name, a Google Maps link, what you thought. Claude works out the rest; press send there.</p>
-  <textarea id="said" placeholder="Went to Ruby’s last night, really good, great value…" aria-label="What to add"></textarea>
-  <a class="find" href="https://www.google.com/maps/search/?api=1&query=restaurants+in+San+Francisco" target="_blank" rel="noopener">Find it on Google Maps ↗</a>
-  <div class="actions">
-    <button id="mic" type="button">🎤 Speak</button>
-    <button id="send" type="button" class="send">Send to Claude</button>
-  </div>
-</dialog>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
 // The sheet's published CSV. If it can't be reached, the copy below is used.
@@ -335,41 +307,6 @@ if (LIVE_CSV) fetch(LIVE_CSV)
   .then(r => { if (!r.ok) throw new Error(r.status); return r.text(); })
   .then(t => { places = fromSheet(t); fillSelects(); render(); })
   .catch(err => console.warn("Using the saved copy:", err));
-
-// "Add a place": typed or spoken free text, handed to the owner's Claude to work out.
-const PROMPT = `Update my restaurant list: the Google Sheet named "The List: places to eat", tab "Places". If the place is already there, update its row; otherwise add a row and look up its address, latitude, longitude, type and price per person. Columns: Visited is "Went" if we've been. Our rating is Very good, Good, Average or Bad (blank if we haven't been). Tags are comma separated, cuisine first; for price use Great value, A bit pricey or Overpriced. Note holds our comments. If we went and I gave no rating, ask me. Then tell me what you changed.
-
-The text below is free form, typed or dictated, and may include a Google Maps link. Work out which place it is, whether we went, the rating, tags and note from it. If you are not sure which place I mean, ask me.
-
-What I want to add: `;
-function toClaude(what) {
-  if (navigator.clipboard) navigator.clipboard.writeText(PROMPT + what).catch(() => {});
-  window.open("https://claude.ai/new?q=" + encodeURIComponent(PROMPT + what), "_blank", "noopener");
-  return "Opening Claude. If the box there is empty, paste: your message was copied.";
-}
-const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
-let listening = null;
-const stopMic = () => listening && listening.stop();
-$("add").addEventListener("click", () => $("adder").showModal());
-$("close").addEventListener("click", () => $("adder").close());
-$("adder").addEventListener("close", stopMic);
-if (!Speech) { $("mic").hidden = true; $("hint").textContent = "Type it, or use your keyboard’s microphone. Claude opens with it filled in; press send there."; }
-$("mic").addEventListener("click", () => {
-  if (listening) return stopMic();
-  const rec = new Speech(), before = $("said").value.trim();
-  rec.continuous = true; rec.interimResults = true; rec.lang = "en-US";
-  rec.onresult = e => { $("said").value = [before, [...e.results].map(r => r[0].transcript).join("")].filter(Boolean).join(" "); };
-  rec.onerror = () => { $("hint").textContent = "The microphone didn’t work here. Type it, or use your keyboard’s microphone."; };
-  rec.onend = () => { listening = null; $("mic").textContent = "🎤 Speak"; $("mic").classList.remove("live"); };
-  rec.start(); listening = rec;
-  $("mic").textContent = "⏹ Stop"; $("mic").classList.add("live");
-});
-$("send").addEventListener("click", () => {
-  const said = $("said").value.trim();
-  if (!said) { $("said").focus(); return; }
-  stopMic();
-  $("hint").textContent = toClaude(said);
-});
 </script>
 </body>
 </html>
