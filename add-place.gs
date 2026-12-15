@@ -1,6 +1,7 @@
 // Saves "Type it in" entries from The List site straight into the sheet.
 // Setup: open the sheet > Extensions > Apps Script, paste this in, set your passcode,
 // then Deploy > New deployment > Web app (Execute as: Me, Who has access: Anyone).
+/** @OnlyCurrentDoc  Limits the script's sheet access to this one spreadsheet. */
 const PASSCODE = "change-me"; // Set your own here. Never put it in the website.
 
 function doPost(e) {
