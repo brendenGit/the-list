@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>The List</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+  :root { --bg:#f6f5f2; --card:#fff; --ink:#1c1b19; --soft:#6b6862; --line:#e3e0d9; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html, body { height:100%; }
+  body { font:16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--ink); }
+  .app { height:100vh; height:100dvh; display:flex; flex-direction:column; max-width:720px; margin:0 auto; }
+  header { padding:calc(12px + env(safe-area-inset-top)) 14px 10px; border-bottom:1px solid var(--line); display:grid; gap:10px; }
+  .top { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+  h1 { font-size:1.5rem; letter-spacing:-.02em; }
+  .seg { display:flex; background:#eae7e0; border-radius:10px; padding:3px; }
+  .seg button { flex:1; border:0; background:none; font:inherit; font-size:.9rem; padding:6px 14px; border-radius:8px; cursor:pointer; color:var(--soft); white-space:nowrap; }
+  .seg button[aria-pressed="true"] { background:var(--card); color:var(--ink); font-weight:600; box-shadow:0 1px 3px #0002; }
+  input, select { font:inherit; font-size:16px; border:1px solid var(--line); border-radius:10px; background:var(--card); color:var(--ink); padding:8px 10px; width:100%; min-width:0; }
+  .filters { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:6px; }
+  .filters select.on { border-color:var(--ink); font-weight:600; }
+  .count { display:flex; justify-content:space-between; font-size:.85rem; color:var(--soft); }
+  .count button { border:0; background:none; font:inherit; color:var(--ink); text-decoration:underline; cursor:pointer; }
+  main { flex:1; min-height:0; position:relative; }
+  #list { height:100%; overflow-y:auto; padding:12px 14px calc(20px + env(safe-area-inset-bottom)); display:grid; gap:10px; align-content:start; }
+  #map { position:absolute; inset:0; }
+  [hidden] { display:none !important; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:12px 14px; }
+  .row { display:flex; justify-content:space-between; align-items:flex-start; gap:8px; }
+  h2 { font-size:1.05rem; }
+  .badge { font-size:.75rem; font-weight:700; border-radius:99px; padding:3px 9px; white-space:nowrap; color:#fff; }
+  .meta { font-size:.88rem; color:var(--soft); }
+  .tags { display:flex; flex-wrap:wrap; gap:5px; margin-top:8px; }
+  .tag { font-size:.78rem; background:#f0eee8; border-radius:6px; padding:2px 7px; }
+  .note { margin-top:8px; font-size:.92rem; }
+  .card a, .leaflet-popup-content a { display:inline-block; margin-top:8px; font-size:.88rem; color:#1257c4; }
+  .empty { text-align:center; color:var(--soft); padding:40px 10px; }
+  .leaflet-popup-content { font:14px/1.45 system-ui, sans-serif; margin:12px 14px; min-width:200px; }
+  .leaflet-popup-content .badge { display:inline-block; margin:4px 0; }
+  .legend { background:var(--card); border-radius:10px; padding:6px 10px; font-size:.78rem; box-shadow:0 1px 4px #0003; }
+  .dot { display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:6px; }
+  /* party look, after dark */
+  :root { color-scheme:dark; --bg:#0e0b16; --card:#1a1527; --ink:#f1edf9; --soft:#a59dba; --line:#2e2743; }
+  body { background:radial-gradient(120% 60% at 0% 0%,#3a1140 0,transparent 60%), radial-gradient(100% 60% at 100% 10%,#171b4a 0,transparent 60%), var(--bg); }
+  header { border-bottom:0; }
+  h1 { font-size:2rem; font-weight:900; background:linear-gradient(90deg,#ff4d9d,#a66bff,#ffa53d,#ff4d9d); background-size:300% 100%; -webkit-background-clip:text; background-clip:text; color:transparent; animation:shine 7s linear infinite; }
+  @keyframes shine { to { background-position:300% 0; } }
+  @media (prefers-reduced-motion:reduce) { h1 { animation:none; } }
+  .seg { background:#ffffff0f; box-shadow:0 4px 14px #0006; border-radius:99px; }
+  .seg button { border-radius:99px; }
+  .seg button[aria-pressed="true"] { background:linear-gradient(135deg,#d92a78,#7436d6); color:#fff; box-shadow:0 4px 14px #d92a7855, inset 0 1px 0 #fff4; }
+  input, select { box-shadow:0 3px 10px #0005; }
+  .filters select.on { border-color:#a66bff; }
+  .card { border:1px solid #ffffff14; border-radius:22px; box-shadow:0 12px 30px #0009, inset 0 1px 0 #ffffff12; }
+  .badge { box-shadow:inset 0 1px 0 #fff5, 0 3px 8px #0006; }
+  .tag { background:#a66bff24; border-radius:99px; }
+  .card a, .leaflet-popup-content a { color:#c9a6ff; }
+  .photos { display:flex; align-items:center; gap:8px; overflow-x:auto; scroll-snap-type:x mandatory; margin:10px 0 2px; }
+  /* every photo keeps its own shape: nothing is cut off */
+  .photos img { width:min(100%, calc(230px * var(--r, 1.2))); aspect-ratio:var(--r, 1.2); height:auto; flex:none; border-radius:14px; scroll-snap-align:start; }
+  .leaflet-container { background:#0e0b16; }
+  .leaflet-tile { filter:invert(1) hue-rotate(180deg) brightness(.9) contrast(.9) saturate(.7); }
+  .leaflet-popup-content-wrapper, .leaflet-popup-tip, .leaflet-bar a, .leaflet-bar a:hover { background:var(--card); color:var(--ink); border-color:var(--line); }
+  .leaflet-container .leaflet-control-attribution { background:#0e0b16cc; color:var(--soft); }
+  .leaflet-control-attribution a { color:#c9a6ff; }
+  .nophoto { margin-top:10px; padding:18px; text-align:center; color:var(--soft); font-size:.85rem; border-radius:14px; background:linear-gradient(135deg,#d92a781f,#7436d61f); }
+  .credit { font-size:.72rem; color:var(--soft); text-align:center; }
+  .credit a { color:inherit; }
+  #list { padding-bottom:calc(90px + env(safe-area-inset-bottom)); }
+  .fab { position:fixed; z-index:1000; right:max(14px, calc(50% - 346px)); bottom:calc(26px + env(safe-area-inset-bottom)); border:0; border-radius:99px; padding:13px 18px; font:inherit; font-weight:700; color:#fff; cursor:pointer; background:linear-gradient(135deg,#ff4d9d,#7436d6); box-shadow:0 8px 24px #d92a7866, inset 0 1px 0 #fff5; }
+  dialog { margin:auto auto 0; width:min(100%, 720px); max-width:100%; border:1px solid var(--line); border-radius:24px 24px 0 0; padding:18px 16px calc(18px + env(safe-area-inset-bottom)); background:var(--card); color:var(--ink); box-shadow:0 -10px 40px #000a; }
+  dialog::backdrop { background:#0009; }
+  dialog p { font-size:.88rem; color:var(--soft); margin:4px 0 10px; }
+  dialog textarea { width:100%; min-height:110px; font:inherit; font-size:16px; color:var(--ink); background:var(--bg); border:1px solid var(--line); border-radius:14px; padding:10px 12px; }
+  .actions { display:flex; gap:8px; margin-top:10px; }
+  .actions button { flex:1; font:inherit; border-radius:99px; border:1px solid var(--line); background:none; color:var(--ink); padding:11px 8px; cursor:pointer; }
+  .actions .send { border:0; font-weight:700; color:#fff; background:linear-gradient(135deg,#d92a78,#7436d6); }
+  .actions .live { border-color:#ff4d9d; background:#ff4d9d33; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="top">
+      <h1>The List</h1>
+      <div class="seg" role="group" aria-label="View">
+        <button data-view="list" aria-pressed="true">List</button>
+        <button data-view="map" aria-pressed="false">Map</button>
+      </div>
+    </div>
+    <div class="seg" role="group" aria-label="Visited">
+      <button data-been="" aria-pressed="true">All</button>
+      <button data-been="yes" aria-pressed="false">Been</button>
+      <button data-been="no" aria-pressed="false">Want to try</button>
+    </div>
+    <input id="q" type="search" placeholder="Search name, street, note…" aria-label="Search">
+    <div class="filters">
+      <select id="rating" aria-label="Rating"></select>
+      <select id="cuisine" aria-label="Cuisine"></select>
+      <select id="tag" aria-label="Tag"></select>
+    </div>
+    <div class="count"><span id="count"></span><button id="clear" hidden>Clear filters</button></div>
+  </header>
+  <main>
+    <div id="list"></div>
+    <div id="map" hidden></div>
+  </main>
+</div>
+
+<button class="fab" id="add">🎤 Add a place</button>
+<dialog id="adder" aria-labelledby="addTitle">
+  <h2 id="addTitle">Add to The List</h2>
+  <p id="hint">Say where you went and what you thought. Claude opens with it filled in; press send there.</p>
+  <textarea id="said" placeholder="We went to Ruby’s. Very good, great value…" aria-label="What to add"></textarea>
+  <div class="actions">
+    <button id="mic" type="button">🎤 Speak</button>
+    <button id="send" type="button" class="send">Send to Claude</button>
+    <button id="close" type="button">Close</button>
+  </div>
+</dialog>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+// Paste the sheet's CSV address here to read it live. Empty = use the copy below.
+const LIVE_CSV = "";
+
+// Copy of the sheet: name, rating, tags, type, price, address, note, lat, lng
+const SNAPSHOT = [
+["Parasol","","","Restaurant","$20–30","2298 Market St, San Francisco, CA 94114","",37.764677,-122.4329719],
+["Marugame Udon","","","Udon noodles","$10–20","3251 20th Ave, San Francisco, CA 94132","",37.7274809,-122.4765005],
+["Perilla","Good","Vietnamese, Great value, Takeaway","Vietnamese","$10–20","836 Irving St, San Francisco, CA 94122","",37.7641405,-122.4671117],
+["Sobakatsu 03","Very good","Japanese, Authentic, Long wait","Soba noodle shop","$20–30","1700 Laguna St, San Francisco, CA 94115","",37.7868703,-122.42821],
+["Clement Restaurant","","","Bakery","$1–10","621 Clement St, San Francisco, CA 94118","",37.7827632,-122.4659395],
+["Capo's by Tony Gemignani","","","Italian","$20–50","641 Vallejo St, San Francisco, CA 94133","",37.7985336,-122.4084008],
+["La Palma Mexicatessen","","","Mexican","$10–20","2884 24th St, San Francisco, CA 94110","",37.7528766,-122.409953],
+["Z & Y Restaurant","","","Chinese","$20–70","655 Jackson St, San Francisco, CA 94133","",37.7960301,-122.4060612],
+["Taqueria Vallarta","Average","Mexican, Takeaway","Mexican","$10–20","3033 24th St, San Francisco, CA 94110","",37.7524099,-122.4125916],
+["Equal Parts SF","Bad","New American","Restaurant","$30–90","478 Green St, San Francisco, CA 94133","",37.7998685,-122.4071152],
+["NINNIKU RAMEN IZAKAYA","","","Japanese","$20–30","1730 Fillmore St, San Francisco, CA 94115","",37.7856929,-122.4330399],
+["Bottles & bites","","","Restaurant","$10–20","1799 Union St, San Francisco, CA 94123","",37.7978218,-122.4287857],
+["Thanh Long Restaurant","","","Vietnamese","$100+","4101 Judah St, San Francisco, CA 94122","",37.7603073,-122.5060957],
+["Shoji","Good","Japanese, Walk-in bar seating, Reservation needed, A bit pricey","Bar","$10–20","140 New Montgomery St Suite 1, San Francisco, CA 94105","",37.7866713,-122.399674],
+["Dingles Public House","Very good","British, Good Guinness, Walk-in bar seating, Reservation needed","British","","333 Fulton St, San Francisco, CA 94102","Can be hard to get in. Has bar seating. Great English food. If you have the chance, you need to try the Sunday roast.",37.7787957,-122.4222621],
+["SOHN","Very good","Korean","Cafe","$20–30","2535 3rd St, San Francisco, CA 94107","",37.757324,-122.3879397],
+["The Mess Hall at The Presidio","","","Restaurant","$20–30","201 Halleck St, San Francisco, CA 94129","",37.8026054,-122.4546602],
+["Zuni Café","Average","Californian","Californian","$100+","1658 Market St, San Francisco, CA 94102","",37.7735828,-122.4215922],
+["The Happy Crane","Good","Chinese, Walk-in bar seating, Reservation needed, A bit pricey","Chinese","$100+","451 Gough St, San Francisco, CA 94102","Solid spot. Hard to get reservations. Has bar seating. A little overpriced, but still good.",37.7774909,-122.4233003],
+["Kawanoya","Very good","Japanese","Restaurant","$40–50","1689 Church St, San Francisco, CA 94131","",37.7439293,-122.4265711],
+["Ruby’s","","","Restaurant","$20–30","4300 Judah St, San Francisco, CA 94122","",37.7605402,-122.5082412],
+["St. Francis Fountain","","","Diner","$20–30","2801 24th St, San Francisco, CA 94110","",37.7527681,-122.4083637],
+["Deli Board","","","Sandwich","$20–30","1058 Folsom St, San Francisco, CA 94103","",37.7775567,-122.4070261],
+["Al Carajo","","","Mexican","$10–20","3224 1/2 22nd St, San Francisco, CA 94110","",37.7555011,-122.4194227],
+["Arquet Restaurant","","","Restaurant","$50–100","Ferry Building, 1, #5, San Francisco, CA 94111","",37.7963353,-122.393855],
+["Pasquale's Pizzeria","","","Pizza","$20–30","700 Irving St, San Francisco, CA 94122","",37.764217,-122.4654577],
+["Bon, Nene","Very good","Japanese, Walk-ins only","Japanese","$20–30","2850 21st St, San Francisco, CA 94110","",37.7576009,-122.4116007]
+];
+
+// Photos are linked from each restaurant's own site (or ordering page); a "Photos" column in the sheet covers places added later.
+const sq = "https://images.squarespace-cdn.com/content/";
+const PHOTOS = {
+  "Parasol": ["parasol-sidewalk.jpg|f7443cb6-0e33-44b4-8d70-c7c5cc7d87ff", "parasol-patio.jpg|b7c92031-fe92-4dff-9cd4-38f115282fa7", "parasol-greenhouse-interior.jpg|3acba913-19c0-4184-86e9-5d37ea80648a"].map(x => { const [f, id] = x.split("|"); return sq + "69fab31094b2c7778c90e6ff/" + id + "/" + f; }),
+  "Marugame Udon": ["https://marugameudon.b-cdn.net/wp-content/uploads/2026/11/pork_chashu_udon_tablet_1200x854.png"],
+  "Sobakatsu 03": [sq + "v1/66b189b996f59c3d52dc2579/dc1da5bc-610d-4c04-b2fa-023a6480cf5e/030A2718.JPG?format=750w"],
+  "Capo's by Tony Gemignani": ["slider-img7", "slider-img8"].map(n => "https://sfcapos.com/wp-content/uploads/2015/07/" + n + ".jpg"),
+  "Taqueria Vallarta": [1, 2, 3].map((n, i) => "https://d2gqo3h0psesgi.cloudfront.net/auto/taqueria-vallarta-restaurant-" + ["5zxck7p6", "9xy4lzgt", "dfv76g3b"][i] + "-food" + n + ".jpg"),
+  "Al Carajo": ["https://alcarajosf.com/wp-content/uploads/2021/06/aguachile.jpg?w=1200"],
+  "Thanh Long Restaurant": ["8e537318-f2cd-4b29-aed4-d9f1dbc10cff/vThanhLong_Crab-%26-Noodles.png", "911bb2a4-b492-4023-ae75-be13f85c5138/Yuzu+Chicken+Salad.jpg"].map(p => sq + "v1/688a4ff46f5a686a0e301707/" + p + "?format=750w"),
+  "Dingles Public House": ["fe63e89f-ce1f-4e32-b29e-824cc131fe21/Dingles-san-francisco-jesse-cudworth-photography-150.jpg", "19a048c4-d2d1-4c08-a534-b49c55f1dfb5/Dingles-san-francisco-jesse-cudworth-photography-75.jpg", "6db03754-521d-4128-ae57-35a0c5d5ee63/Dingles-san-francisco-jesse-cudworth-photography-125.jpg"].map(p => sq + "v1/68f93c9165f67c45c77a6dfd/" + p + "?format=750w"),
+  "SOHN": [sq + "v1/684047fe6e7f3956c21a071e/c6270008-146b-423e-a792-b368d56c0856/Cathie+Hong_Sohn_14.jpg?format=750w"],
+  "Arquet Restaurant": [sq + "v1/6839027f7774d32a83a5c90d/1c22e385-acf8-4207-bdab-f988a6af7a3b/2025.10.30+Arquet_Opening+Week_Joseph+Weaver_D012+copy.jpg?format=750w"],
+  "The Happy Crane": ["2025/10/The-Happy-Crane-Firecracker-Shrimp.webp", "2025/12/The-Happy-Crane-Mango-Sago-scaled.jpg"].map(p => "https://www.thehappycranesf.com/wp-content/uploads/" + p),
+  "Equal Parts SF": ["39206Equal_Parts_Session_1_-_39.jpg", "61806Equal_Parts_Session_1_-_32.jpg"].map(f => "https://images.getbento.com/accounts/714534f5d4fe16d682a0ceeb1b76a25e/media/images/" + f + "?w=800&auto=compress,format"),
+  "Bon, Nene": [sq + "v1/5761ec8fcd0f68997e4286ab/1781324284879-9ATN244Q5Y5GR1UP5AHV/IMG_0877.jpeg?format=750w"]
+  ,
+  "Perilla": ["094013", "093949", "093748"].map(n => "https://website-cdn.menusifu.com/wp-content/uploads/irvingperilla.com/2022/09/%E5%BE%AE%E4%BF%A1%E5%9B%BE%E7%89%87_20220915" + n + ".jpg"),
+  "La Palma Mexicatessen": ["a259bb491b5869449f957c3cd2926a3a.JPG", "2d3714e92851ad082d866f59d5eea053.jpg", "4b7b9aa1b508321c965a3b8a00a397d7.JPG"].map(f => "https://img1.wsimg.com/isteam/ip/bee3bcae-d3a4-466d-90c8-1d718b769083/" + f + "/:/rs=w:800,m"),
+  "Z & Y Restaurant": ["https://www.zandyrestaurant.com/wp-content/uploads/2022/01/Homepage.jpg"],
+  "Bottles & bites": ["https://i.imgur.com/BxnA2Ew.jpeg", "https://bottlesbites.com/assets/hero-reel-BeWIImgk.jpg"],
+  "Shoji": [sq + "v1/680d71f54ef02a1b3bd6cc1e/75089de4-da90-45d0-9e8d-033f7603df69/ratio3x2_960-1.webp", sq + "v1/680d71f54ef02a1b3bd6cc1e/1757359285946-8WZ6HCXCHT6E5MKH2GR6/IMG_3284%25252B%252525E1%25252584%25252587%252525E1%25252585%252525A9%252525E1%25252586%252525A8%252525E1%25252584%25252589%252525E1%25252585%252525A1%252525E1%25252584%25252587%252525E1%25252585%252525A9%252525E1%25252586%252525AB.jpg?format=750w"],
+  "Zuni Café": ["hero2-1400x940", "zuni-gallery-1-1400x934", "Zuni-Favorites-6-1400x934"].map(n => "https://zunicafe.com/wp-content/uploads/" + n + ".jpg"),
+  "Deli Board": ["https://static.wixstatic.com/media/15e88d_319f24411dee477795324ce69234ae52~mv2.jpg/v1/fill/w_900,h_674,al_c/15e88d_319f24411dee477795324ce69234ae52~mv2.jpg"],
+  "The Mess Hall at The Presidio": ["https://i-p.rmcdn.net/69a0b6b2435ebc7dffcd1ae5/6496466/image-747e69dc-a612-4dc4-94ad-b6d65e1490f1.jpg?e=webp", "https://i-p.rmcdn.net/69a0b6b2435ebc7dffcd1ae5/6457325/image-81f9032a-0a93-4992-9109-c7971d7d63b1.png?w=1200&e=webp"],
+  "NINNIKU RAMEN IZAKAYA": ["v1794891085/031127df3211d13f9c89326644ff6a997c38f262a67cd391c936918efe0d5953.jpg", "v1794891081/2b0ca738dd64ca6de8870ffccafc819bf071d21b21bb56c80127513f8b10fda1.png", "v1794891085/dd4f4140fd9476160de674ca73d1d410a244b1f3b22889baa6aa4d1f7a538004.jpg"].map(p => "https://res.cloudinary.com/heymate-app7/image/upload/c_fill,w_600,h_600,q_75,f_auto/" + p),
+  "St. Francis Fountain": ["https://commons.wikimedia.org/wiki/Special:FilePath/Chocolate_shake_from_St_Francis_Fountain.jpg?width=800"]
+};
+const gallery = p => {
+  const urls = PHOTOS[p.name] || p.photos;
+  if (!urls.length) return '<div class="nophoto">📷 No photo yet</div>';
+  return `<div class="photos">${urls.map(u => `<img src="${esc(u)}" alt="${esc(p.name)}" loading="lazy" referrerpolicy="no-referrer" onload="this.style.setProperty('--r', this.naturalWidth / this.naturalHeight)" onerror="this.remove()">`).join("")}</div>`;
+};
+
+const RATINGS = ["Very good", "Good", "Average", "Bad"];
+const COLORS = { "Very good":"#1a7f37", "Good":"#b07800", "Average":"#e8590c", "Bad":"#8b1e3f", "":"#7d828b" };
+const CUISINES = ["American","British","Californian","Chinese","French","Indian","Italian","Japanese","Korean","Mediterranean","Mexican","New American","Thai","Vietnamese"];
+const TYPE_AS_CUISINE = { "Udon noodles":"Japanese", "Soba noodle shop":"Japanese", "Pizza":"Italian" };
+const VAGUE_TYPES = ["", "Restaurant", "Bar", "Cafe"];
+
+function toPlace([name, rating, tagText, type, price, address, note, lat, lng, photos = ""]) {
+  const all = tagText.split(",").map(t => t.trim()).filter(Boolean);
+  const cuisine = all.find(t => CUISINES.includes(t)) || TYPE_AS_CUISINE[type] || (VAGUE_TYPES.includes(type) ? "" : type);
+  return { name, rating: RATINGS.includes(rating) ? rating : "", been: RATINGS.includes(rating),
+           tags: all.filter(t => !CUISINES.includes(t)), cuisine, type, price, address, note, lat: +lat, lng: +lng,
+           photos: photos.split(/\s+/).filter(u => u.startsWith("https://")) };
+}
+
+function parseCSV(text) {
+  const rows = [[]]; let cell = "", quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quoted) {
+      if (c === '"' && text[i+1] === '"') { cell += '"'; i++; }
+      else if (c === '"') quoted = false;
+      else cell += c;
+    } else if (c === '"') quoted = true;
+    else if (c === ",") { rows.at(-1).push(cell); cell = ""; }
+    else if (c === "\n") { rows.at(-1).push(cell); cell = ""; rows.push([]); }
+    else if (c !== "\r") cell += c;
+  }
+  rows.at(-1).push(cell);
+  return rows;
+}
+
+// Read columns by heading, so reordering the sheet doesn't break the site.
+function fromSheet(text) {
+  const [head, ...rows] = parseCSV(text);
+  const cols = ["Place","Our rating","Tags","Type","Price per person","Address","Note","Latitude","Longitude"].map(h => head.indexOf(h));
+  if (cols.includes(-1)) throw new Error("Sheet headings changed");
+  const photos = head.indexOf("Photos");
+  return rows.filter(r => r[cols[0]]).map(r => toPlace([...cols, photos].map(i => r[i] || "")));
+}
+
+let places = SNAPSHOT.map(toPlace);
+const state = { view: location.hash === "#map" ? "map" : "list", been: "", q: "", rating: "", cuisine: "", tag: "" };
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+const mapsLink = p => "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(p.name + ", " + p.address);
+
+function details(p) {
+  return `<div class="meta">${esc([p.cuisine || p.type, p.price].filter(Boolean).join(" · "))}</div>
+    <div class="meta">${esc(p.address.split(", San ")[0])}</div>
+    ${p.tags.length ? `<div class="tags">${p.tags.map(t => `<span class="tag">${esc(t)}</span>`).join("")}</div>` : ""}
+    ${p.note ? `<p class="note">${esc(p.note)}</p>` : ""}
+    <a href="${mapsLink(p)}" target="_blank" rel="noopener">Open in Google Maps</a>`;
+}
+const badge = p => `<span class="badge" style="background:${COLORS[p.rating]}">${p.rating || "Want to try"}</span>`;
+
+function matches() {
+  const q = state.q.toLowerCase();
+  const rank = p => p.been ? RATINGS.indexOf(p.rating) : RATINGS.length;
+  return places.filter(p =>
+    (!state.been || p.been === (state.been === "yes")) &&
+    (!state.rating || p.rating === state.rating) &&
+    (!state.cuisine || p.cuisine === state.cuisine) &&
+    (!state.tag || p.tags.includes(state.tag)) &&
+    (!q || [p.name, p.address, p.note, p.cuisine, ...p.tags].join(" ").toLowerCase().includes(q))
+  ).sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
+}
+
+function fillSelects() {
+  const uniq = list => [...new Set(list.filter(Boolean))].sort();
+  const fill = (id, label, values) => {
+    $(id).innerHTML = [`<option value="">${label}</option>`, ...values.map(v => `<option>${esc(v)}</option>`)].join("");
+    $(id).value = state[id];
+  };
+  fill("rating", "Rating", RATINGS);
+  fill("cuisine", "Cuisine", uniq(places.map(p => p.cuisine)));
+  fill("tag", "Tags", uniq(places.flatMap(p => p.tags)));
+}
+
+let map, layer;
+function drawMap(found) {
+  if (!window.L) { $("map").innerHTML = '<p class="empty">The map could not load. The list still works.</p>'; return; }
+  if (!map) {
+    map = L.map("map", { zoomSnap: 0.25 }).setView([37.77, -122.43], 12);
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' }).addTo(map);
+    layer = L.layerGroup().addTo(map);
+    const legend = L.control({ position: "bottomleft" });
+    legend.onAdd = () => {
+      const d = L.DomUtil.create("div", "legend");
+      d.innerHTML = [...RATINGS, ""].map(r => `<div><span class="dot" style="background:${COLORS[r]}"></span>${r || "Want to try"}</div>`).join("");
+      return d;
+    };
+    legend.addTo(map);
+  }
+  map.invalidateSize();
+  layer.clearLayers();
+  found = found.filter(p => p.lat && p.lng);
+  found.forEach(p => L.circleMarker([p.lat, p.lng], { radius: 9, color: "#fff", weight: 2, fillColor: COLORS[p.rating], fillOpacity: 1 })
+    .bindPopup(`<strong>${esc(p.name)}</strong><br>${badge(p)}${details(p)}`, { maxWidth: 260 })
+    .addTo(layer));
+  if (found.length) map.fitBounds(found.map(p => [p.lat, p.lng]), { padding: [30, 30], maxZoom: 15 });
+}
+
+function render() {
+  const found = matches();
+  $("count").textContent = `${found.length} of ${places.length} places`;
+  $("clear").hidden = !(state.been || state.q || state.rating || state.cuisine || state.tag);
+  document.querySelectorAll("[data-view]").forEach(b => b.setAttribute("aria-pressed", b.dataset.view === state.view));
+  document.querySelectorAll("[data-been]").forEach(b => b.setAttribute("aria-pressed", b.dataset.been === state.been));
+  ["rating","cuisine","tag"].forEach(id => $(id).classList.toggle("on", !!state[id]));
+  $("list").hidden = state.view !== "list";
+  $("map").hidden = state.view !== "map";
+  if (state.view === "map") drawMap(found);
+  else $("list").innerHTML = found.length
+    ? found.map(p => `<article class="card"><div class="row"><h2>${esc(p.name)}</h2>${badge(p)}</div>${gallery(p)}${details(p)}</article>`).join("")
+    : '<p class="empty">Nothing matches those filters.</p>';
+  if (state.view === "list") $("list").insertAdjacentHTML("beforeend", '<p class="credit">Photos belong to the restaurants. St. Francis Fountain shake: Ann Larie Valentine, <a href="https://commons.wikimedia.org/wiki/File:Chocolate_shake_from_St_Francis_Fountain.jpg" target="_blank" rel="noopener">CC BY-SA 2.0</a>.</p>');
+}
+
+document.addEventListener("click", e => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  if (b.dataset.view) { state.view = b.dataset.view; history.replaceState(null, "", "#" + state.view); }
+  else if (b.dataset.been !== undefined) state.been = b.dataset.been;
+  else if (b.id === "clear") { Object.assign(state, { been:"", q:"", rating:"", cuisine:"", tag:"" }); $("q").value = ""; fillSelects(); }
+  else return;
+  render();
+});
+window.addEventListener("hashchange", () => { state.view = location.hash === "#map" ? "map" : "list"; render(); });
+$("q").addEventListener("input",e => { state.q = e.target.value; render(); });
+["rating","cuisine","tag"].forEach(id => $(id).addEventListener("change", e => { state[id] = e.target.value; render(); }));
+
+fillSelects();
+render();
+if (LIVE_CSV) fetch(LIVE_CSV)
+  .then(r => { if (!r.ok) throw new Error(r.status); return r.text(); })
+  .then(t => { places = fromSheet(t); fillSelects(); render(); })
+  .catch(err => console.warn("Using the saved copy:", err));
+
+// "Add a place": the page can't edit the sheet itself, so it hands the words to the owner's Claude.
+const PROMPT = `Update my restaurant list: the Google Sheet named "The List: places to eat", tab "Places". If the place is already there, update its row; otherwise add a row and look up its address, latitude, longitude, type and price per person. Columns: Visited is "Went" if we've been. Our rating is Very good, Good, Average or Bad (blank if we haven't been). Tags are comma separated, cuisine first; for price use Great value, A bit pricey or Overpriced. Note holds our comments. If we went and I gave no rating, ask me. Then tell me what you changed.
+
+What I want to add: `;
+const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
+let listening = null;
+const stopMic = () => listening && listening.stop();
+$("add").addEventListener("click", () => $("adder").showModal());
+$("close").addEventListener("click", () => $("adder").close());
+$("adder").addEventListener("close", stopMic);
+if (!Speech) { $("mic").hidden = true; $("hint").textContent = "Type it, or use your keyboard’s microphone. Claude opens with it filled in; press send there."; }
+$("mic").addEventListener("click", () => {
+  if (listening) return stopMic();
+  const rec = new Speech(), before = $("said").value.trim();
+  rec.continuous = true; rec.interimResults = true; rec.lang = "en-US";
+  rec.onresult = e => { $("said").value = [before, [...e.results].map(r => r[0].transcript).join("")].filter(Boolean).join(" "); };
+  rec.onerror = () => { $("hint").textContent = "The microphone didn’t work here. Type it, or use your keyboard’s microphone."; };
+  rec.onend = () => { listening = null; $("mic").textContent = "🎤 Speak"; $("mic").classList.remove("live"); };
+  rec.start(); listening = rec;
+  $("mic").textContent = "⏹ Stop"; $("mic").classList.add("live");
+});
+$("send").addEventListener("click", () => {
+  const said = $("said").value.trim();
+  if (!said) { $("said").focus(); return; }
+  stopMic();
+  if (navigator.clipboard) navigator.clipboard.writeText(PROMPT + said).catch(() => {});
+  window.open("https://claude.ai/new?q=" + encodeURIComponent(PROMPT + said), "_blank", "noopener");
+  $("hint").textContent = "Opening Claude. If the box there is empty, paste: your message was copied.";
+});
+</script>
+</body>
+</html>
